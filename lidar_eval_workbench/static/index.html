@@ -1,0 +1,1323 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>2D 激光雷达测试工作台</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <div>
+          <h1>2D 激光雷达测试工作台</h1>
+          <p id="workspacePath">接收外部已发布话题数据</p>
+        </div>
+        <div class="top-actions">
+          <button id="refreshStatusBtn" class="button secondary" type="button">刷新状态</button>
+          <button id="shutdownWorkbenchBtn" class="button danger" type="button">关闭工作台</button>
+          <span id="serverPill" class="pill neutral">未连接</span>
+        </div>
+      </header>
+
+      <nav class="task-nav" aria-label="测试任务">
+        <button class="selected" type="button" data-task="data-link">数据链路与时间戳</button>
+        <button type="button" data-task="range">测距精度</button>
+        <button type="button" data-task="near">近距离盲区</button>
+        <button type="button" data-task="angle">角度准确性</button>
+        <button type="button" data-task="material">材质响应</button>
+        <button type="button" data-task="incidence">入射角响应</button>
+        <button type="button" data-task="light">光照鲁棒性</button>
+        <button type="button" data-task="undistortion">运动畸变与去畸变</button>
+      </nav>
+
+      <section class="panel topic-entry-panel" aria-label="数据入口">
+        <div class="panel-title compact-title">
+          <h2>数据入口</h2>
+          <span>接收外部已发布话题</span>
+        </div>
+        <div class="topic-entry-grid">
+          <label class="field">
+            <span>雷达扫描话题</span>
+            <input id="globalScanTopicInput" type="text" value="/scan">
+          </label>
+        </div>
+        <div class="topic-entry-note">请先确认外部程序正在发布该话题；本工作台只订阅数据。</div>
+      </section>
+
+      <section id="liveScanPanel" class="global-scan-panel active mode-single">
+        <div id="liveSingleScanView" class="panel scan-panel live-scan-single">
+          <div class="panel-title">
+            <h2>实时雷达扫描</h2>
+            <span id="scanLiveState">正在等待雷达扫描</span>
+          </div>
+          <div class="scan-wrap">
+            <canvas id="scanCanvas" width="720" height="460"></canvas>
+          </div>
+          <div class="scan-meta">
+            <span id="scanFrame">坐标：--</span>
+            <span id="scanPoints">总点数：--</span>
+            <span id="scanFinite">有效测距：--</span>
+            <span id="scanFov">显示模式：--</span>
+            <span id="scanScale">显示半径：--</span>
+            <span id="scanUpdatedAt">数据距今：--</span>
+          </div>
+        </div>
+        <div id="liveDualScanView" class="panel scan-panel live-scan-dual">
+          <div class="panel-title">
+            <h2>实时雷达扫描</h2>
+            <span id="taskScanLiveState">正在等待雷达扫描</span>
+          </div>
+          <div class="dual-scan-grid">
+            <article class="live-scan-card">
+              <div class="panel-title compact-title">
+                <h3>全局</h3>
+                <span>完整 360° 视野</span>
+              </div>
+              <div class="scan-wrap">
+                <canvas id="taskGlobalScanCanvas" width="720" height="420"></canvas>
+              </div>
+              <div class="scan-meta compact-meta">
+                <span id="taskGlobalScanFrame">坐标：--</span>
+                <span id="taskGlobalScanPoints">总点数：--</span>
+                <span id="taskGlobalScanFinite">有效回波：--</span>
+                <span id="taskGlobalScanFov">显示模式：--</span>
+                <span id="taskGlobalScanScale">显示半径：--</span>
+                <span id="taskGlobalScanUpdatedAt">数据距今：--</span>
+              </div>
+            </article>
+            <article class="live-scan-card">
+              <div class="panel-title compact-title">
+                <h3>ROI</h3>
+                <span id="taskRoiScanTitle">按当前测试参数筛选</span>
+              </div>
+              <div class="scan-wrap">
+                <canvas id="taskRoiScanCanvas" width="720" height="420"></canvas>
+              </div>
+              <div class="scan-meta compact-meta">
+                <span id="taskRoiScanFrame">坐标：--</span>
+                <span id="taskRoiScanPoints">范围内点数：--</span>
+                <span id="taskRoiScanFinite">有效回波：--</span>
+                <span id="taskRoiScanFov">观察范围：--</span>
+                <span id="taskRoiScanScale">显示半径：--</span>
+                <span id="taskRoiScanUpdatedAt">数据距今：--</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <main id="undistortionPage" class="task-page undistort-page" data-task-page="undistortion">
+        <section class="panel undistort-head-panel">
+          <div class="panel-title">
+            <h2>运动畸变与去畸变</h2>
+            <span id="undistortLiveState">等待开始测试</span>
+          </div>
+          <div class="notice quiet">
+            上方实时画面用于确认全局扫描和当前 ROI。下方可以启动去畸变测试，并回放历史帧的去畸变前后对比。
+          </div>
+          <div class="topic-entry-grid undistort-topic-entry">
+            <label class="field">
+              <span>IMU 话题</span>
+              <input id="undistortImuTopicInput" type="text" value="/imu/data_raw">
+            </label>
+          </div>
+          <details class="advanced-settings compact-settings">
+            <summary>采集设置</summary>
+            <div class="two-cols">
+              <label class="field">
+                <span>计划采集帧数</span>
+                <input id="undistortFramesInput" type="number" min="1" value="600">
+              </label>
+              <label class="field">
+                <span>最长采集时间（秒）</span>
+                <input id="undistortTimeoutInput" type="number" min="1" step="0.5" value="70">
+              </label>
+            </div>
+            <div class="two-cols">
+              <label class="field">
+                <span>静止初始化时间（秒）</span>
+                <input id="undistortStaticSecondsInput" type="number" min="0.1" step="0.1" value="2">
+              </label>
+              <label class="field">
+                <span>开始前等待（秒）</span>
+                <input id="undistortSettleInput" type="number" min="0" step="0.1" value="0">
+              </label>
+            </div>
+            <div class="two-cols">
+              <label class="field">
+                <span>扫描时间参考</span>
+                <select id="undistortTimeReferenceInput">
+                  <option value="last" selected>最后一束</option>
+                  <option value="middle">中间束</option>
+                  <option value="first">第一束</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>雷达旋转方向</span>
+                <select id="undistortRotationInput">
+                  <option value="clockwise" selected>顺时针</option>
+                  <option value="counterclockwise">逆时针</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>第一束真实角度（度）</span>
+              <input id="undistortFirstBeamInput" type="number" step="0.1" value="0">
+            </label>
+          </details>
+        </section>
+
+        <section class="panel undistort-controls-panel">
+          <div class="panel-title">
+            <h2>去畸变 ROI 参数</h2>
+            <span>与功能包入口一致</span>
+          </div>
+          <div class="two-cols">
+            <label class="field">
+              <span>起始角度（度）</span>
+              <input id="undistortAngleStartInput" type="number" min="-180" max="180" step="1" value="-45">
+            </label>
+            <label class="field">
+              <span>结束角度（度）</span>
+              <input id="undistortAngleEndInput" type="number" min="-180" max="180" step="1" value="45">
+            </label>
+          </div>
+          <div class="two-cols">
+            <label class="field">
+              <span>最近距离（米）</span>
+              <input id="undistortRangeMinInput" type="number" min="0" step="0.01" value="0">
+            </label>
+            <label class="field">
+              <span>最远距离（米）</span>
+              <input id="undistortRangeMaxInput" type="number" min="0.01" step="0.01" value="3">
+            </label>
+          </div>
+          <div class="notice quiet" id="undistortRangeNote">
+            当前 ROI 会同时用于右侧实时局部图和去畸变功能包采集参数。
+          </div>
+        </section>
+
+        <section class="panel undistort-run-panel">
+          <div class="panel-title">
+            <h2>去畸变测试流程</h2>
+            <span id="deskewStateText">未运行</span>
+          </div>
+          <div class="button-row wrap">
+            <button id="startDeskewBtn" class="button primary" type="button">开始去畸变测试</button>
+            <button id="deskewStaticReadyBtn" class="button secondary" type="button">机器人已静止，开始初始化</button>
+            <button id="deskewMotionReadyBtn" class="button secondary" type="button">开始运动采集</button>
+            <button id="stopDeskewBtn" class="button danger" type="button">停止测试</button>
+          </div>
+          <div class="notice" id="deskewNotice">
+            保持机器人静止，点击“开始去畸变测试”后按页面提示依次初始化和采集。
+          </div>
+        </section>
+
+        <section class="panel deskew-replay-panel">
+          <div class="panel-title">
+            <h2>历史帧对比回放</h2>
+            <span id="deskewReplayStatus">等待选择测试结果</span>
+          </div>
+          <div class="deskew-replay-toolbar">
+            <label class="field deskew-run-field">
+              <span>测试结果组</span>
+              <select id="deskewRunSelect">
+                <option value="">正在读取测试结果...</option>
+              </select>
+            </label>
+            <div class="deskew-frame-query">
+              <label class="field deskew-frame-field">
+                <span>输入帧号</span>
+                <input id="deskewFrameInput" type="number" min="1" step="1" inputmode="numeric" placeholder="例如 120">
+              </label>
+              <button id="jumpDeskewFrameBtn" class="button primary" type="button">查看该帧</button>
+            </div>
+            <button id="refreshDeskewRunsBtn" class="button secondary" type="button">重新读取结果</button>
+            <div class="deskew-frame-controls">
+              <button id="prevDeskewFrameBtn" class="button secondary" type="button" disabled>上一帧</button>
+              <strong id="deskewFramePosition">当前显示：--</strong>
+              <button id="nextDeskewFrameBtn" class="button secondary" type="button" disabled>下一帧</button>
+            </div>
+          </div>
+          <div class="notice quiet" id="deskewFrameQueryHint">
+            选择测试结果组后，可输入帧号查看指定帧。
+          </div>
+
+          <div class="deskew-compare-grid">
+            <article class="deskew-replay-card">
+              <div class="panel-title compact-title">
+                <h3>去畸变前</h3>
+                <span id="deskewRawCount">点数：--</span>
+              </div>
+              <div class="scan-wrap deskew-canvas-wrap">
+                <canvas id="deskewRawCanvas" width="620" height="460"></canvas>
+              </div>
+            </article>
+            <article class="deskew-replay-card">
+              <div class="panel-title compact-title">
+                <h3>去畸变后</h3>
+                <span id="deskewCorrectedCount">点数：--</span>
+              </div>
+              <div class="scan-wrap deskew-canvas-wrap">
+                <canvas id="deskewCorrectedCanvas" width="620" height="460"></canvas>
+              </div>
+            </article>
+          </div>
+
+          <div class="deskew-summary-grid">
+            <span id="deskewReplayFrameId">当前帧：--</span>
+            <span id="deskewReplayScale">显示半径：--</span>
+            <span id="deskewReplayStamp">扫描时间：--</span>
+            <span id="deskewReplayTranslation">最大位移修正：--</span>
+            <span id="deskewReplayYaw">最大角度修正：--</span>
+            <span>左右图使用同一显示尺度</span>
+          </div>
+          <div id="deskewMetricsView" class="deskew-metrics-view"></div>
+          <div class="notice quiet" id="deskewReplayNotice">
+            选择测试结果组后，可以输入帧号查看指定帧，也可以查看上一可用帧或下一可用帧。
+          </div>
+        </section>
+      </main>
+
+      <main id="dataLinkPage" class="grid task-page active" data-task-page="data-link">
+        <section class="panel config-panel">
+          <div class="panel-title">
+            <h2>测试配置</h2>
+            <span>基础参数</span>
+          </div>
+
+          <details class="advanced-settings">
+            <summary>高级设置</summary>
+            <label class="field">
+              <span>坐标标识</span>
+              <input id="frameInput" type="text" value="base_scan">
+            </label>
+          </details>
+
+          <div class="two-cols">
+            <label class="field">
+              <span>采集帧数</span>
+              <input id="framesInput" type="number" min="1" value="30">
+            </label>
+            <label class="field">
+              <span>超时 s</span>
+              <input id="timeoutInput" type="number" min="1" step="0.5" value="8">
+            </label>
+          </div>
+
+          <div class="judge-box">
+            <div class="judge-title">通过判定</div>
+            <div class="two-cols">
+              <label class="field">
+                <span>期望帧率 Hz</span>
+                <input id="expectedRateInput" type="number" min="0.1" step="0.1" value="10">
+              </label>
+              <label class="field">
+                <span>允许偏差 %</span>
+                <input id="rateToleranceInput" type="number" min="0" step="1" value="20">
+              </label>
+            </div>
+          </div>
+
+        </section>
+
+        <section class="panel ops-panel">
+          <div class="panel-title">
+            <h2>测试流程</h2>
+            <span>按顺序启动和停止</span>
+          </div>
+
+          <div class="node-card">
+            <div>
+              <strong>数据链路测试</strong>
+              <span id="checkStateText">未运行</span>
+            </div>
+            <div class="button-row">
+              <button id="startCheckBtn" class="button primary" type="button">开始数据链路测试</button>
+              <button id="stopCheckBtn" class="button danger" type="button">停止测试</button>
+            </div>
+          </div>
+
+          <div class="notice" id="checkNotice">
+            请先点击“检查雷达数据”，确认顶部雷达扫描话题正在发布。完成后页面会自动加载报告；如长时间未结束，可点击“停止测试”。
+          </div>
+        </section>
+
+        <section class="panel status-panel">
+          <div class="panel-title">
+            <h2>系统状态</h2>
+            <span>只读检查</span>
+          </div>
+          <div class="status-grid">
+            <div class="stat">
+              <span>测试环境</span>
+              <strong id="rosSetupState">--</strong>
+            </div>
+            <div class="stat">
+              <span>测试工具准备</span>
+              <strong id="installState">--</strong>
+            </div>
+            <div class="stat">
+              <span>最新报告</span>
+              <strong id="latestReportState">--</strong>
+            </div>
+            <div class="stat">
+              <span>历史报告</span>
+              <strong id="reportCountState">--</strong>
+            </div>
+          </div>
+          <div class="button-row">
+            <button id="topicsBtn" class="button secondary" type="button">检查雷达数据</button>
+            <button id="nodesBtn" class="button secondary" type="button">检查测试工具</button>
+          </div>
+        </section>
+
+        <section class="panel report-panel">
+          <div class="panel-title">
+            <h2>历史报告</h2>
+            <button id="refreshReportsBtn" class="button secondary small" type="button">刷新</button>
+          </div>
+          <div id="reportsList" class="reports-list"></div>
+        </section>
+
+        <section class="panel detail-panel">
+          <div class="panel-title">
+            <h2>测试结果</h2>
+            <span id="selectedReport">选择报告或运行测试</span>
+          </div>
+          <div id="verdictPanel" class="verdict-panel"></div>
+          <div id="resultTable" class="result-table"></div>
+          <pre id="outputView" class="output-view"></pre>
+        </section>
+      </main>
+
+      <main id="rangePage" class="grid range-grid task-page" data-task-page="range">
+        <section class="panel config-panel">
+          <div class="panel-title">
+            <h2>测距配置</h2>
+            <span>多组目标距离</span>
+          </div>
+
+          <div class="series-tools">
+            <span id="rangeSeriesCount">3 组</span>
+            <button id="addRangeDistanceBtn" class="button secondary small" type="button">添加距离</button>
+          </div>
+          <div id="rangeDistancesList" class="series-list" aria-label="测距目标距离列表"></div>
+
+          <div class="two-cols">
+            <label class="field">
+              <span>每组计划采集帧数</span>
+              <input id="rangeFramesInput" type="number" min="1" value="100">
+            </label>
+            <label class="field">
+              <span>最长等待时间 s</span>
+              <input id="rangeTimeoutInput" type="number" min="1" step="0.5" value="25">
+            </label>
+          </div>
+
+          <details class="advanced-settings">
+            <summary>高级设置</summary>
+            <div class="two-cols">
+              <label class="field">
+                <span>目标方向 deg</span>
+                <input id="rangeCenterAngleInput" type="number" step="0.1" value="0">
+              </label>
+              <label class="field">
+                <span>目标识别宽度 deg</span>
+                <input id="rangeAngleWindowInput" type="number" min="0.1" step="0.1" value="6">
+              </label>
+            </div>
+
+            <div class="two-cols">
+              <label class="field">
+                <span>目标搜索半径 m</span>
+                <input id="rangeDistanceGateInput" type="number" min="0" step="0.01" value="0.30">
+              </label>
+              <label class="field">
+                <span>稳定等待 s</span>
+                <input id="rangeSettleInput" type="number" min="0" step="0.1" value="1.0">
+              </label>
+            </div>
+          </details>
+
+          <div class="judge-box">
+            <div class="judge-title">通过判定</div>
+            <div class="two-cols">
+              <label class="field">
+                <span>最大平均误差绝对值 m</span>
+                <input id="rangeMeanErrorLimitInput" type="number" min="0" step="0.001" value="0.05">
+              </label>
+              <label class="field">
+                <span title="P95 表示 95% 有效帧的误差不超过该值，用于观察少数较差帧带来的尾部风险。">P95绝对误差上限 m</span>
+                <input id="rangeP95LimitInput" type="number" min="0" step="0.001" value="0.08">
+              </label>
+            </div>
+            <label class="field">
+              <span>最少有效目标帧率 %</span>
+              <input id="rangeValidRateLimitInput" type="number" min="0" max="100" step="1" value="80">
+            </label>
+          </div>
+        </section>
+
+        <section class="panel ops-panel">
+          <div class="panel-title">
+            <h2>测距流程</h2>
+            <span>按距离点逐组采集</span>
+          </div>
+
+          <div class="node-card">
+            <div>
+              <strong>测距精度测试</strong>
+              <span id="rangeStateText">未运行</span>
+            </div>
+            <div class="button-row wrap">
+              <button id="startRangeBtn" class="button primary" type="button">开始测距流程</button>
+              <button id="continueRangeBtn" class="button secondary" type="button">开始采集本组</button>
+              <button id="quitRangeBtn" class="button secondary" type="button">提前结束并生成报告</button>
+              <button id="stopRangeBtn" class="button danger" type="button">停止本次测试</button>
+            </div>
+          </div>
+
+          <div class="notice" id="rangeNotice">
+            输入一个或多个目标距离后，点击“开始测距流程”。页面会逐组提示目标板摆放距离。
+          </div>
+          <div id="rangePromptPanel" class="prompt-panel"></div>
+        </section>
+
+        <section class="panel status-panel">
+          <div class="panel-title">
+            <h2>测距状态</h2>
+            <span>结果概览</span>
+          </div>
+          <div class="status-grid">
+            <div class="stat">
+              <span>最新测距报告</span>
+              <strong id="rangeLatestReportState">--</strong>
+            </div>
+            <div class="stat">
+              <span>历史测距报告</span>
+              <strong id="rangeReportCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>有效距离组</span>
+              <strong id="rangeValidCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>接收帧数</span>
+              <strong id="rangeReceivedFramesState">--</strong>
+            </div>
+          </div>
+          <div class="button-row">
+            <button id="rangeTopicsBtn" class="button secondary" type="button">检查雷达数据</button>
+            <button id="rangeNodesBtn" class="button secondary" type="button">检查测试工具</button>
+          </div>
+        </section>
+
+        <section class="panel report-panel">
+          <div class="panel-title">
+            <h2>测距报告</h2>
+            <button id="refreshRangeReportsBtn" class="button secondary small" type="button">刷新</button>
+          </div>
+          <div id="rangeReportsList" class="reports-list"></div>
+        </section>
+
+        <section class="panel detail-panel">
+          <div class="panel-title">
+            <h2>测距结果</h2>
+            <span id="rangeSelectedReport">选择报告或运行测试</span>
+          </div>
+          <div id="rangeVerdictPanel" class="verdict-panel"></div>
+          <div id="rangeResultTable" class="range-table"></div>
+          <div id="rangeOutputView" class="output-view report-summary-view"></div>
+        </section>
+      </main>
+
+      <main id="nearPage" class="grid range-grid task-page" data-task-page="near">
+        <section class="panel config-panel">
+          <div class="panel-title">
+            <h2>盲区配置</h2>
+            <span>多组近距离</span>
+          </div>
+
+          <div class="series-tools">
+            <span id="nearSeriesCount">5 组</span>
+            <button id="addNearDistanceBtn" class="button secondary small" type="button">添加距离</button>
+          </div>
+          <div id="nearDistancesList" class="series-list" aria-label="近距离列表"></div>
+
+          <div class="two-cols">
+            <label class="field">
+              <span>每组计划采集帧数</span>
+              <input id="nearFramesInput" type="number" min="1" value="100">
+            </label>
+            <label class="field">
+              <span>最长等待时间 s</span>
+              <input id="nearTimeoutInput" type="number" min="1" step="0.5" value="25">
+            </label>
+          </div>
+
+          <details class="advanced-settings">
+            <summary>高级设置</summary>
+            <div class="two-cols">
+              <label class="field">
+                <span>目标方向 deg</span>
+                <input id="nearCenterAngleInput" type="number" step="0.1" value="0">
+              </label>
+              <label class="field">
+                <span>目标识别宽度 deg</span>
+                <input id="nearAngleWindowInput" type="number" min="0.1" step="0.1" value="6">
+              </label>
+            </div>
+
+            <div class="two-cols">
+              <label class="field">
+                <span>目标搜索半径 m</span>
+                <input id="nearDistanceGateInput" type="number" min="0" step="0.01" value="0.05">
+              </label>
+              <label class="field">
+                <span>稳定等待 s</span>
+                <input id="nearSettleInput" type="number" min="0" step="0.1" value="1.0">
+              </label>
+            </div>
+          </details>
+
+          <div class="notice quiet">
+            建议距离从近到远填写。结果会按“测试距离 - 测得距离 - 误差”展示。
+          </div>
+        </section>
+
+        <section class="panel ops-panel">
+          <div class="panel-title">
+            <h2>盲区流程</h2>
+            <span>按距离点逐组采集</span>
+          </div>
+
+          <div class="node-card">
+            <div>
+              <strong>近距离盲区测试</strong>
+              <span id="nearStateText">未运行</span>
+            </div>
+            <div class="button-row wrap">
+              <button id="startNearBtn" class="button primary" type="button">开始盲区流程</button>
+              <button id="continueNearBtn" class="button secondary" type="button">开始采集本组</button>
+              <button id="quitNearBtn" class="button secondary" type="button">提前结束并生成报告</button>
+              <button id="stopNearBtn" class="button danger" type="button">停止本次测试</button>
+            </div>
+          </div>
+
+          <div class="notice" id="nearNotice">
+            输入一组或多组近距离后，点击“开始盲区流程”。页面会逐组提示目标板摆放距离。
+          </div>
+          <div id="nearPromptPanel" class="prompt-panel"></div>
+        </section>
+
+        <section class="panel status-panel">
+          <div class="panel-title">
+            <h2>盲区状态</h2>
+            <span>结果概览</span>
+          </div>
+          <div class="status-grid">
+            <div class="stat">
+              <span>最新盲区报告</span>
+              <strong id="nearLatestReportState">--</strong>
+            </div>
+            <div class="stat">
+              <span>历史盲区报告</span>
+              <strong id="nearReportCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>已测距离组</span>
+              <strong id="nearPassCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>接收帧数</span>
+              <strong id="nearReceivedFramesState">--</strong>
+            </div>
+          </div>
+          <div class="button-row">
+            <button id="nearTopicsBtn" class="button secondary" type="button">检查雷达数据</button>
+            <button id="nearNodesBtn" class="button secondary" type="button">检查测试工具</button>
+          </div>
+        </section>
+
+        <section class="panel report-panel">
+          <div class="panel-title">
+            <h2>盲区报告</h2>
+            <button id="refreshNearReportsBtn" class="button secondary small" type="button">刷新</button>
+          </div>
+          <div id="nearReportsList" class="reports-list"></div>
+        </section>
+
+        <section class="panel detail-panel">
+          <div class="panel-title">
+            <h2>盲区结果</h2>
+            <span id="nearSelectedReport">选择报告或运行测试</span>
+          </div>
+          <div id="nearVerdictPanel" class="verdict-panel"></div>
+          <div id="nearResultTable" class="range-table"></div>
+          <div id="nearOutputView" class="output-view report-summary-view"></div>
+        </section>
+      </main>
+
+      <main id="anglePage" class="grid range-grid task-page" data-task-page="angle">
+        <section class="panel config-panel">
+          <div class="panel-title">
+            <h2>角度配置</h2>
+            <span>多组角度</span>
+          </div>
+
+          <div class="series-tools">
+            <span id="angleSeriesCount">5 个角度</span>
+            <button id="addAngleValueBtn" class="button secondary small" type="button">添加测试角度</button>
+          </div>
+          <div id="angleValuesList" class="series-list" aria-label="角度列表"></div>
+
+          <label class="field">
+            <span>目标距离 m</span>
+            <input id="angleTargetDistanceInput" type="number" min="0.05" step="0.01" value="1.0">
+          </label>
+
+          <div class="two-cols">
+            <label class="field">
+              <span>每组计划采集帧数</span>
+              <input id="angleFramesInput" type="number" min="1" value="100">
+            </label>
+            <label class="field">
+              <span>最长等待时间 s</span>
+              <input id="angleTimeoutInput" type="number" min="1" step="0.5" value="25">
+            </label>
+          </div>
+
+          <details class="advanced-settings">
+            <summary>高级设置</summary>
+            <div class="two-cols">
+              <label class="field">
+                <span>角度识别宽度 deg</span>
+                <input id="angleAngleWindowInput" type="number" min="0.1" step="0.1" value="10">
+              </label>
+              <label class="field">
+                <span>允许距离偏差 m</span>
+                <input id="angleDistanceGateInput" type="number" min="0" step="0.01" value="0.30">
+              </label>
+            </div>
+
+            <label class="field">
+              <span>稳定等待 s</span>
+              <input id="angleSettleInput" type="number" min="0" step="0.1" value="1.0">
+            </label>
+          </details>
+
+          <div class="judge-box">
+            <div class="judge-title">通过判定</div>
+            <div class="two-cols">
+              <label class="field">
+                <span>最大平均角度误差绝对值 deg</span>
+                <input id="angleMeanErrorLimitInput" type="number" min="0" step="0.1" value="2">
+              </label>
+              <label class="field">
+                <span title="P95 表示 95% 有效帧的角度误差不超过该值，用于观察少数较差帧带来的尾部风险。">P95角度绝对误差上限 deg</span>
+                <input id="angleP95LimitInput" type="number" min="0" step="0.1" value="3">
+              </label>
+            </div>
+            <label class="field">
+              <span>最少有效目标帧率 %</span>
+              <input id="angleValidRateLimitInput" type="number" min="0" max="100" step="1" value="80">
+            </label>
+          </div>
+        </section>
+
+        <section class="panel ops-panel">
+          <div class="panel-title">
+            <h2>角度流程</h2>
+            <span>按角度点逐组采集</span>
+          </div>
+
+          <div class="node-card">
+            <div>
+              <strong>角度准确性测试</strong>
+              <span id="angleStateText">未运行</span>
+            </div>
+            <div class="button-row wrap">
+              <button id="startAngleBtn" class="button primary" type="button">开始角度流程</button>
+              <button id="continueAngleBtn" class="button secondary" type="button">开始采集本组</button>
+              <button id="quitAngleBtn" class="button secondary" type="button">提前结束并生成报告</button>
+              <button id="stopAngleBtn" class="button danger" type="button">停止本次测试</button>
+            </div>
+          </div>
+
+          <div class="notice" id="angleNotice">
+            输入测试角度和目标距离后，点击“开始角度流程”。页面会逐组提示目标板摆放角度。
+          </div>
+          <div id="anglePromptPanel" class="prompt-panel"></div>
+        </section>
+
+        <section class="panel status-panel">
+          <div class="panel-title">
+            <h2>角度状态</h2>
+            <span>结果概览</span>
+          </div>
+          <div class="status-grid">
+            <div class="stat">
+              <span>最新角度报告</span>
+              <strong id="angleLatestReportState">--</strong>
+            </div>
+            <div class="stat">
+              <span>历史角度报告</span>
+              <strong id="angleReportCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>可用角度组</span>
+              <strong id="angleValidCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>接收帧数</span>
+              <strong id="angleReceivedFramesState">--</strong>
+            </div>
+          </div>
+          <div class="button-row">
+            <button id="angleTopicsBtn" class="button secondary" type="button">检查雷达数据</button>
+            <button id="angleNodesBtn" class="button secondary" type="button">检查测试工具</button>
+          </div>
+        </section>
+
+        <section class="panel report-panel">
+          <div class="panel-title">
+            <h2>角度报告</h2>
+            <button id="refreshAngleReportsBtn" class="button secondary small" type="button">刷新</button>
+          </div>
+          <div id="angleReportsList" class="reports-list"></div>
+        </section>
+
+        <section class="panel detail-panel">
+          <div class="panel-title">
+            <h2>角度结果</h2>
+            <span id="angleSelectedReport">选择报告或运行测试</span>
+          </div>
+          <div id="angleVerdictPanel" class="verdict-panel"></div>
+          <div id="angleResultTable" class="range-table"></div>
+          <div id="angleOutputView" class="output-view report-summary-view"></div>
+        </section>
+      </main>
+
+      <main id="lightPage" class="grid range-grid task-page" data-task-page="light">
+        <section class="panel config-panel">
+          <div class="panel-title">
+            <h2>光照配置</h2>
+            <span>多组照度</span>
+          </div>
+
+          <label class="field">
+            <span>目标距离 m</span>
+            <input id="lightTargetDistanceInput" type="number" min="0.05" step="0.01" value="1.0">
+          </label>
+
+          <div class="series-tools">
+            <span id="lightConditionCount">已设置 3 组光照</span>
+            <button id="addLightConditionBtn" class="button secondary small" type="button">添加光照</button>
+          </div>
+          <div id="lightConditionsList" class="condition-list" aria-label="光照条件列表"></div>
+          <div class="notice quiet">
+            把照度计探头放在目标板附近，读数稳定后填入本组 lux 数值。
+          </div>
+
+          <div class="two-cols">
+            <label class="field">
+              <span>每组计划采集帧数</span>
+              <input id="lightFramesInput" type="number" min="1" value="100">
+            </label>
+            <label class="field">
+              <span>最长等待时间 s</span>
+              <input id="lightTimeoutInput" type="number" min="1" step="0.5" value="25">
+            </label>
+          </div>
+
+          <details class="advanced-settings">
+            <summary>高级设置</summary>
+            <div class="two-cols">
+              <label class="field">
+                <span>目标方向 deg</span>
+                <input id="lightCenterAngleInput" type="number" step="0.1" value="0">
+              </label>
+              <label class="field">
+                <span>目标识别宽度 deg</span>
+                <input id="lightAngleWindowInput" type="number" min="0.1" step="0.1" value="6">
+              </label>
+            </div>
+
+            <div class="two-cols">
+              <label class="field">
+                <span>允许距离偏差 m</span>
+                <input id="lightDistanceGateInput" type="number" min="0" step="0.01" value="0.30">
+              </label>
+              <label class="field">
+                <span>异常误差阈值 m</span>
+                <input id="lightOutlierErrorInput" type="number" min="0" step="0.01" value="0.10">
+              </label>
+            </div>
+
+            <label class="field">
+              <span>稳定等待 s</span>
+              <input id="lightSettleInput" type="number" min="0" step="0.1" value="1.0">
+            </label>
+          </details>
+
+          <div class="judge-box">
+            <div class="judge-title">参考阈值</div>
+            <div class="two-cols">
+              <label class="field">
+                <span>最少有效目标帧率 %</span>
+                <input id="lightValidRateLimitInput" type="number" min="0" max="100" step="1" value="90">
+              </label>
+              <label class="field">
+                <span>最大平均误差绝对值 m</span>
+                <input id="lightMeanErrorLimitInput" type="number" min="0" step="0.001" value="0.05">
+              </label>
+            </div>
+            <div class="two-cols">
+              <label class="field">
+                <span title="P95 表示 95% 有效帧的误差不超过该值，用于观察少数较差帧带来的尾部风险。">P95绝对误差上限 m</span>
+                <input id="lightP95LimitInput" type="number" min="0" step="0.001" value="0.08">
+              </label>
+              <label class="field">
+                <span>最大异常帧比例 %</span>
+                <input id="lightAbnormalRateLimitInput" type="number" min="0" max="100" step="1" value="5">
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel ops-panel">
+          <div class="panel-title">
+            <h2>光照流程</h2>
+            <span>按光照组逐组采集</span>
+          </div>
+
+          <div class="node-card">
+            <div>
+              <strong>光照鲁棒性测试</strong>
+              <span id="lightStateText">未运行</span>
+            </div>
+            <div class="button-row wrap">
+              <button id="startLightBtn" class="button primary" type="button">开始光照流程</button>
+              <button id="continueLightBtn" class="button secondary" type="button">开始采集本组</button>
+              <button id="quitLightBtn" class="button secondary" type="button">提前结束并生成报告</button>
+              <button id="stopLightBtn" class="button danger" type="button">停止本次测试</button>
+            </div>
+          </div>
+
+          <div class="notice" id="lightNotice">
+            输入一组或多组照度读数后，点击“开始光照流程”。页面会逐组提示调光和目标板摆放要求。
+          </div>
+          <div id="lightPromptPanel" class="prompt-panel"></div>
+        </section>
+
+        <section class="panel status-panel">
+          <div class="panel-title">
+            <h2>光照状态</h2>
+            <span>结果概览</span>
+          </div>
+          <div class="status-grid">
+            <div class="stat">
+              <span>最新光照报告</span>
+              <strong id="lightLatestReportState">--</strong>
+            </div>
+            <div class="stat">
+              <span>历史光照报告</span>
+              <strong id="lightReportCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>可用光照组</span>
+              <strong id="lightValidCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>接收帧数</span>
+              <strong id="lightReceivedFramesState">--</strong>
+            </div>
+          </div>
+          <div class="button-row">
+            <button id="lightTopicsBtn" class="button secondary" type="button">检查雷达数据</button>
+            <button id="lightNodesBtn" class="button secondary" type="button">检查测试工具</button>
+          </div>
+        </section>
+
+        <section class="panel report-panel">
+          <div class="panel-title">
+            <h2>光照报告</h2>
+            <button id="refreshLightReportsBtn" class="button secondary small" type="button">刷新</button>
+          </div>
+          <div id="lightReportsList" class="reports-list"></div>
+        </section>
+
+        <section class="panel detail-panel">
+          <div class="panel-title">
+            <h2>光照结果</h2>
+            <span id="lightSelectedReport">选择报告或运行测试</span>
+          </div>
+          <div id="lightVerdictPanel" class="verdict-panel"></div>
+          <div id="lightResultTable" class="range-table"></div>
+          <div id="lightOutputView" class="output-view report-summary-view"></div>
+        </section>
+      </main>
+
+      <main id="materialPage" class="grid range-grid task-page" data-task-page="material">
+        <section class="panel config-panel">
+          <div class="panel-title">
+            <h2>材质配置</h2>
+            <span>多种目标材料</span>
+          </div>
+
+          <div class="two-cols">
+            <label class="field">
+              <span>目标距离（米）</span>
+              <input id="materialTargetDistanceInput" type="number" min="0.05" step="0.01" value="1.0">
+            </label>
+            <label class="field">
+              <span>入射角（度）</span>
+              <input id="materialIncidenceAngleInput" type="number" min="0" max="89.9" step="0.1" value="0">
+            </label>
+          </div>
+
+          <div class="series-tools">
+            <span id="materialConditionCount">已设置 6 种材料</span>
+            <button id="addMaterialConditionBtn" class="button secondary small" type="button">添加材料</button>
+          </div>
+          <div id="materialConditionsList" class="condition-list" aria-label="材质条件列表"></div>
+          <div class="notice quiet">
+            材质响应测试固定距离和方向，只更换目标材料。透明或强反光材料建议记录背景距离。
+          </div>
+
+          <div class="two-cols">
+            <label class="field">
+              <span>每组计划采集帧数</span>
+              <input id="materialFramesInput" type="number" min="1" value="100">
+            </label>
+            <label class="field">
+              <span>最长等待时间（秒）</span>
+              <input id="materialTimeoutInput" type="number" min="1" step="0.5" value="25">
+            </label>
+          </div>
+
+          <details class="advanced-settings">
+            <summary>高级设置</summary>
+            <input id="materialActualTargetDistanceInput" type="hidden" value="">
+            <input id="materialActualIncidenceAngleInput" type="hidden" value="">
+
+            <div class="two-cols">
+              <label class="field">
+                <span>目标方向（度）</span>
+                <input id="materialCenterAngleInput" type="number" step="0.1" value="0">
+              </label>
+              <label class="field">
+                <span>目标识别宽度（度）</span>
+                <input id="materialAngleWindowInput" type="number" min="0.1" step="0.1" value="6">
+              </label>
+            </div>
+
+            <div class="two-cols">
+              <label class="field">
+                <span>允许距离偏差（米）</span>
+                <input id="materialDistanceGateInput" type="number" min="0.01" step="0.01" value="0.30">
+              </label>
+              <label class="field">
+                <span>异常误差阈值（米）</span>
+                <input id="materialOutlierErrorInput" type="number" min="0" step="0.01" value="0.10">
+              </label>
+            </div>
+
+            <div class="two-cols">
+              <label class="field">
+                <span>背景距离（米）</span>
+                <input id="materialBackgroundDistanceInput" type="number" min="0" step="0.01" placeholder="可选">
+              </label>
+              <label class="field">
+                <span>稳定等待（秒）</span>
+                <input id="materialSettleInput" type="number" min="0" step="0.1" value="1.0">
+              </label>
+            </div>
+
+            <input id="materialTargetWidthInput" type="hidden" value="">
+            <input id="materialTargetHeightInput" type="hidden" value="">
+          </details>
+
+          <div class="judge-box">
+            <div class="judge-title">参考阈值</div>
+            <div class="two-cols">
+              <label class="field">
+                <span>最少有效目标帧率 %</span>
+                <input id="materialValidRateLimitInput" type="number" min="0" max="100" step="1" value="90">
+              </label>
+              <label class="field">
+                <span>最大平均误差绝对值（米）</span>
+                <input id="materialMeanErrorLimitInput" type="number" min="0" step="0.001" value="0.05">
+              </label>
+            </div>
+            <div class="two-cols">
+              <label class="field">
+                <span title="P95 表示 95% 有效帧的误差不超过该值，用于观察少数较差帧带来的尾部风险。">P95绝对误差上限（米）</span>
+                <input id="materialP95LimitInput" type="number" min="0" step="0.001" value="0.08">
+              </label>
+              <label class="field">
+                <span>最大异常帧比例 %</span>
+                <input id="materialAbnormalRateLimitInput" type="number" min="0" max="100" step="1" value="5">
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel ops-panel">
+          <div class="panel-title">
+            <h2>材质流程</h2>
+            <span>按材料逐组采集</span>
+          </div>
+
+          <div class="node-card">
+            <div>
+              <strong>材质响应测试</strong>
+              <span id="materialStateText">未运行</span>
+            </div>
+            <div class="button-row wrap">
+              <button id="startMaterialBtn" class="button primary" type="button">开始材质流程</button>
+              <button id="continueMaterialBtn" class="button secondary" type="button">开始采集本组</button>
+              <button id="quitMaterialBtn" class="button secondary" type="button">提前结束并生成报告</button>
+              <button id="stopMaterialBtn" class="button danger" type="button">停止本次测试</button>
+            </div>
+          </div>
+
+          <div class="notice" id="materialNotice">
+            输入一组或多组材料后，点击“开始材质流程”。页面会逐组提示需要更换的材料。
+          </div>
+          <div id="materialPromptPanel" class="prompt-panel"></div>
+        </section>
+
+        <section class="panel status-panel">
+          <div class="panel-title">
+            <h2>材质状态</h2>
+            <span>结果概览</span>
+          </div>
+          <div class="status-grid">
+            <div class="stat">
+              <span>最新材质报告</span>
+              <strong id="materialLatestReportState">--</strong>
+            </div>
+            <div class="stat">
+              <span>历史材质报告</span>
+              <strong id="materialReportCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>可用材料组</span>
+              <strong id="materialValidCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>接收帧数</span>
+              <strong id="materialReceivedFramesState">--</strong>
+            </div>
+          </div>
+          <div class="button-row">
+            <button id="materialTopicsBtn" class="button secondary" type="button">检查雷达数据</button>
+            <button id="materialNodesBtn" class="button secondary" type="button">检查测试工具</button>
+          </div>
+        </section>
+
+        <section class="panel report-panel">
+          <div class="panel-title">
+            <h2>材质报告</h2>
+            <button id="refreshMaterialReportsBtn" class="button secondary small" type="button">刷新</button>
+          </div>
+          <div id="materialReportsList" class="reports-list"></div>
+        </section>
+
+        <section class="panel detail-panel">
+          <div class="panel-title">
+            <h2>材质结果</h2>
+            <span id="materialSelectedReport">选择报告或运行测试</span>
+          </div>
+          <div id="materialVerdictPanel" class="verdict-panel"></div>
+          <div id="materialResultTable" class="range-table"></div>
+          <div id="materialOutputView" class="output-view report-summary-view"></div>
+        </section>
+      </main>
+
+      <main id="incidencePage" class="grid range-grid task-page" data-task-page="incidence">
+        <section class="panel config-panel">
+          <div class="panel-title">
+            <h2>入射角配置</h2>
+            <span>固定位置旋转板面</span>
+          </div>
+
+          <div class="notice quiet">
+            入射角响应测试不是改变目标方位角，而是保持目标中心位置基本不变，旋转目标板表面。0 度表示目标板正对雷达，角度越大表示目标板越斜。
+          </div>
+
+          <label class="field">
+            <span>材料名称</span>
+            <input id="incidenceMaterialLabelInput" type="text" value="白色哑光板">
+          </label>
+          <input id="incidenceMaterialGroupInput" type="hidden" value="基准材料">
+          <input id="incidenceSampleIdInput" type="hidden" value="">
+          <input id="incidenceSurfaceInput" type="hidden" value="">
+          <input id="incidenceDescriptionInput" type="hidden" value="">
+
+          <label class="field">
+            <span>目标距离（米）</span>
+            <input id="incidenceTargetDistanceInput" type="number" min="0.05" step="0.01" value="1.0">
+          </label>
+
+          <div class="series-tools">
+            <span id="incidenceConditionCount">5 个角度</span>
+            <button id="addIncidenceConditionBtn" class="button secondary small" type="button">添加角度</button>
+          </div>
+          <div id="incidenceConditionsList" class="condition-list" aria-label="入射角条件列表"></div>
+
+          <div class="two-cols">
+            <label class="field">
+              <span>每组计划采集帧数</span>
+              <input id="incidenceFramesInput" type="number" min="1" value="100">
+            </label>
+            <label class="field">
+              <span>最长等待时间（秒）</span>
+              <input id="incidenceTimeoutInput" type="number" min="1" step="0.5" value="25">
+            </label>
+          </div>
+
+          <details class="advanced-settings">
+            <summary>高级设置</summary>
+            <div class="two-cols">
+              <label class="field">
+                <span>目标方向（度）</span>
+                <input id="incidenceCenterAngleInput" type="number" step="0.1" value="0">
+              </label>
+              <label class="field">
+                <span>目标识别宽度（度）</span>
+                <input id="incidenceAngleWindowInput" type="number" min="0.1" step="0.1" value="6">
+              </label>
+            </div>
+
+            <div class="two-cols">
+              <label class="field">
+                <span>允许距离偏差（米）</span>
+                <input id="incidenceDistanceGateInput" type="number" min="0.01" step="0.01" value="0.30">
+              </label>
+              <label class="field">
+                <span>异常误差阈值（米）</span>
+                <input id="incidenceOutlierErrorInput" type="number" min="0" step="0.01" value="0.10">
+              </label>
+            </div>
+
+            <div class="two-cols">
+              <label class="field">
+                <span>背景距离（米）</span>
+                <input id="incidenceBackgroundDistanceInput" type="number" min="0" step="0.01" placeholder="可选">
+              </label>
+              <label class="field">
+                <span>稳定等待（秒）</span>
+                <input id="incidenceSettleInput" type="number" min="0" step="0.1" value="1.0">
+              </label>
+            </div>
+
+            <input id="incidenceTargetWidthInput" type="hidden" value="">
+            <input id="incidenceTargetHeightInput" type="hidden" value="">
+          </details>
+
+          <div class="judge-box">
+            <div class="judge-title">参考阈值</div>
+            <div class="two-cols">
+              <label class="field">
+                <span>最少有效目标帧率 %</span>
+                <input id="incidenceValidRateLimitInput" type="number" min="0" max="100" step="1" value="90">
+              </label>
+              <label class="field">
+                <span>最大平均误差绝对值（米）</span>
+                <input id="incidenceMeanErrorLimitInput" type="number" min="0" step="0.001" value="0.05">
+              </label>
+            </div>
+            <div class="two-cols">
+              <label class="field">
+                <span title="P95 表示 95% 有效帧的误差不超过该值，用于观察少数较差帧带来的尾部风险。">P95绝对误差上限（米）</span>
+                <input id="incidenceP95LimitInput" type="number" min="0" step="0.001" value="0.08">
+              </label>
+              <label class="field">
+                <span>最大异常帧比例 %</span>
+                <input id="incidenceAbnormalRateLimitInput" type="number" min="0" max="100" step="1" value="5">
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel ops-panel">
+          <div class="panel-title">
+            <h2>入射角流程</h2>
+            <span>按板面角度逐组采集</span>
+          </div>
+
+          <div class="node-card">
+            <div>
+              <strong>入射角响应测试</strong>
+              <span id="incidenceStateText">未运行</span>
+            </div>
+            <div class="button-row wrap">
+              <button id="startIncidenceBtn" class="button primary" type="button">开始入射角流程</button>
+              <button id="continueIncidenceBtn" class="button secondary" type="button">开始采集本组</button>
+              <button id="quitIncidenceBtn" class="button secondary" type="button">提前结束并生成报告</button>
+              <button id="stopIncidenceBtn" class="button danger" type="button">停止本次测试</button>
+            </div>
+          </div>
+
+          <div class="notice" id="incidenceNotice">
+            输入一组或多组入射角后，点击“开始入射角流程”。页面会逐组提示目标板旋转角度。
+          </div>
+          <div id="incidencePromptPanel" class="prompt-panel"></div>
+        </section>
+
+        <section class="panel status-panel">
+          <div class="panel-title">
+            <h2>入射角状态</h2>
+            <span>结果概览</span>
+          </div>
+          <div class="status-grid">
+            <div class="stat">
+              <span>最新入射角报告</span>
+              <strong id="incidenceLatestReportState">--</strong>
+            </div>
+            <div class="stat">
+              <span>历史入射角报告</span>
+              <strong id="incidenceReportCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>可用角度组</span>
+              <strong id="incidenceValidCountState">--</strong>
+            </div>
+            <div class="stat">
+              <span>接收帧数</span>
+              <strong id="incidenceReceivedFramesState">--</strong>
+            </div>
+          </div>
+          <div class="button-row">
+            <button id="incidenceTopicsBtn" class="button secondary" type="button">检查雷达数据</button>
+            <button id="incidenceNodesBtn" class="button secondary" type="button">检查测试工具</button>
+          </div>
+        </section>
+
+        <section class="panel report-panel">
+          <div class="panel-title">
+            <h2>入射角报告</h2>
+            <button id="refreshIncidenceReportsBtn" class="button secondary small" type="button">刷新</button>
+          </div>
+          <div id="incidenceReportsList" class="reports-list"></div>
+        </section>
+
+        <section class="panel detail-panel">
+          <div class="panel-title">
+            <h2>入射角结果</h2>
+            <span id="incidenceSelectedReport">选择报告或运行测试</span>
+          </div>
+          <div id="incidenceVerdictPanel" class="verdict-panel"></div>
+          <div id="incidenceResultTable" class="range-table"></div>
+          <div id="incidenceOutputView" class="output-view report-summary-view"></div>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

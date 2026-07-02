@@ -1,0 +1,27 @@
+# ROS 2 / colcon build outputs
+build/
+install/
+log/
+
+# Runtime outputs
+results/
+lidar_eval_workbench/workbench_logs/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Editor and OS noise
+.vscode/
+.idea/
+.DS_Store
+
+# Local environment files
+.env
+.env.*

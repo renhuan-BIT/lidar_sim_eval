@@ -1,0 +1,2 @@
+# The delivered code uses ROS 2 Python packages and the Python standard library.
+# Add pip-only dependencies here if future workbench modules need them.
