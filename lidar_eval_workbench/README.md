@@ -31,6 +31,32 @@ ros2 topic list -t
 ros2 topic echo --once /scan
 ```
 
+## ROS 2 通信注意事项
+
+工作台不处理任何雷达或 IMU 驱动，只读取外部 ROS 2 节点已经发布的
+`/scan` 和 `/imu/data_raw`。
+
+如果工作台运行在 Docker 容器里，容器必须和外部话题发布端使用同一个
+`ROS_DOMAIN_ID`。先在发布端检查：
+
+```bash
+echo ${ROS_DOMAIN_ID:-0}
+```
+
+启动容器时传入相同的值，例如：
+
+```bash
+docker run --rm -it \
+  --network host \
+  -e ROS_DOMAIN_ID=1 \
+  -e ROS_LOCALHOST_ONLY=0 \
+  -e FASTDDS_BUILTIN_TRANSPORTS=UDPv4 \
+  lidar-sim-eval
+```
+
+如果容器内能看到 `/scan` 话题但读不到数据，优先确认
+`FASTDDS_BUILTIN_TRANSPORTS=UDPv4` 是否已经生效。
+
 ## 启动工作台
 
 在项目主目录执行：

@@ -45,6 +45,25 @@ You can check available topics with:
 ros2 topic list -t
 ```
 
+## ROS 2 Communication Settings
+
+When Docker is used, the container and the external ROS 2 publishers must use
+the same ROS domain. Check the publisher side first:
+
+```bash
+echo ${ROS_DOMAIN_ID:-0}
+```
+
+Use that value in `docker run` with `-e ROS_DOMAIN_ID=<id>`. For example, if
+the host publisher uses domain `1`, start the container with
+`-e ROS_DOMAIN_ID=1`.
+
+If `/scan` is visible in `ros2 topic list -t` inside the container but no scan
+data is received, keep Fast DDS on UDPv4 with
+`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`. The Dockerfile sets this as a default for
+the Docker environment; the run command below also keeps it explicit so the
+runtime setting is easy to inspect.
+
 ## Run With Docker
 
 Build the image from this directory:
@@ -56,7 +75,12 @@ docker build -t lidar-sim-eval .
 Start the workbench:
 
 ```bash
-docker run --rm -it --network host lidar-sim-eval
+docker run --rm -it \
+  --network host \
+  -e ROS_DOMAIN_ID=1 \
+  -e ROS_LOCALHOST_ONLY=0 \
+  -e FASTDDS_BUILTIN_TRANSPORTS=UDPv4 \
+  lidar-sim-eval
 ```
 
 Then open:
@@ -67,6 +91,10 @@ http://127.0.0.1:8765
 
 The container uses the host network so it can subscribe to ROS 2 topics that are
 already being published on the host or the same ROS 2 network.
+
+Replace `ROS_DOMAIN_ID=1` with the ROS domain used by the external topic
+publisher. If the publisher does not set `ROS_DOMAIN_ID`, the usual value is
+`0`.
 
 ## Run On An Existing ROS 2 Machine
 
@@ -194,6 +222,23 @@ Runtime outputs are generated locally under directories such as `results/` and
 ros2 topic list -t
 ```
 
+## ROS 2 通信设置
+
+使用 Docker 时，容器和外部 ROS 2 发布端必须使用同一个 ROS domain。建议先在
+发布 `/scan`、`/imu/data_raw` 的环境中检查：
+
+```bash
+echo ${ROS_DOMAIN_ID:-0}
+```
+
+启动容器时，需要把同一个值传进去，例如发布端使用 domain `1`，容器也应使用
+`-e ROS_DOMAIN_ID=1`。
+
+如果在容器内执行 `ros2 topic list -t` 能看到 `/scan`，但实际读不到扫描数据，
+通常需要让 Fast DDS 在 Docker 环境中使用 UDPv4：
+`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`。Dockerfile 已经把它设为默认值，下面的
+启动命令仍然显式写出，方便使用者检查运行环境。
+
 ## 使用 Docker 运行
 
 在本目录构建镜像：
@@ -205,7 +250,12 @@ docker build -t lidar-sim-eval .
 启动工作台：
 
 ```bash
-docker run --rm -it --network host lidar-sim-eval
+docker run --rm -it \
+  --network host \
+  -e ROS_DOMAIN_ID=1 \
+  -e ROS_LOCALHOST_ONLY=0 \
+  -e FASTDDS_BUILTIN_TRANSPORTS=UDPv4 \
+  lidar-sim-eval
 ```
 
 然后打开：
@@ -215,6 +265,9 @@ http://127.0.0.1:8765
 ```
 
 容器使用 host 网络，是为了订阅主机或同一 ROS 2 网络中已经发布的话题。
+
+请把 `ROS_DOMAIN_ID=1` 替换成外部话题发布端实际使用的 ROS domain。如果发布
+端没有设置 `ROS_DOMAIN_ID`，通常等价于 `0`。
 
 ## 在已有 ROS 2 机器上运行
 

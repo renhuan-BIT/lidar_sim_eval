@@ -2,6 +2,8 @@ FROM ros:humble-ros-base
 
 SHELL ["/bin/bash", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive
+ENV ROS_LOCALHOST_ONLY=0
+ENV FASTDDS_BUILTIN_TRANSPORTS=UDPv4
 
 WORKDIR /workspace
 
